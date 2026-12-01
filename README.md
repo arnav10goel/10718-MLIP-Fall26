@@ -33,6 +33,20 @@ Open the printed localhost URL. The execution starts paused. Press **Play** to b
 
 The `blocks`, `circuit`, and `ion` presets use the corresponding files under `data/raw/egooops/videos-processed-720p/` (or `$GUIDEME_DATA_ROOT/raw/egooops/videos-processed-720p/`). See the paths in `scripts/demo_videos.py`; pass `--reference` and `--execution` to override them. Videos and run artifacts are local and ignored by Git. The monitor settings are in `configs/demo_monitor.example.json`.
 
+### Step coach (annotated reference steps)
+
+For recorded tasks with step timestamps (for example Replace SIM card), only the **current reference step** and the **execution window after the previous step finished** are sent to `gemini/gemini-4-argon`. Checks run every `--check-interval` seconds at `--fps` (default 5). `--reasoning-effort` controls the latency/recall tradeoff (`none` / `minimal` / `low` / `medium` / `high`).
+
+```bash
+uv run --locked python scripts/run_step_coach.py \
+  --reference "$PWD/data/videos/ReplaceSIMCard/recorded/correct-1.mp4" \
+  --execution "$PWD/data/videos/ReplaceSIMCard/recorded/incorrect-1.mp4" \
+  --annotations "$PWD/data/prepared/recorded_annotations.json" \
+  --check-interval 5 --fps 5 --reasoning-effort low
+```
+
+Add `--dry-run` to exercise the UI without gateway calls. Open the printed localhost URL and press **Play**.
+
 ## Existing baseline
 
 ## Goal

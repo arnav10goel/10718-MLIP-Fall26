@@ -15,6 +15,7 @@ import argparse
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -53,6 +54,45 @@ def midpoint(video: dict, step_index: int) -> float:
     if step["start"] is None or step["end"] is None:
         raise ValueError(f"{video['file']} step {step_index} has no interval")
     return round(0.5 * (float(step["start"]) + float(step["end"])), 3)
+
+
+def step_interval(video: dict, step_index: int) -> tuple[float, float]:
+    """Return [start, end] for a step. Skipped steps use the gap to the next labeled step."""
+    steps = sorted(video["steps"], key=lambda row: int(row["index"]))
+    step = next(item for item in steps if item["index"] == step_index)
+    if step["start"] is not None and step["end"] is not None:
+        start, end = float(step["start"]), float(step["end"])
+        if end <= start:
+            raise ValueError(f"{video['file']} step {step_index} has an empty interval")
+        return start, end
+    prev_end = 0.0
+    for row in steps:
+        if int(row["index"]) >= step_index:
+            break
+        if row["end"] is not None:
+            prev_end = float(row["end"])
+    nxt = next(
+        (
+            row for row in steps
+            if int(row["index"]) > step_index and row["start"] is not None
+        ),
+        None,
+    )
+    if nxt is None:
+        raise ValueError(f"{video['file']} step {step_index} has no following labeled step")
+    start, end = prev_end, float(nxt["start"])
+    if end <= start:
+        # Fall back to the next labeled step itself (same as the old mid-cut rule).
+        start, end = float(nxt["start"]), float(nxt["end"])
+    return start, end
+
+
+def equally_spaced_cuts(video: dict, step_index: int, n: int = 2) -> list[float]:
+    """n interior points that split the step into n+1 equal parts (n=2 → 1/3 and 2/3)."""
+    if type(n) is not int or n < 1:
+        raise ValueError("n must be a positive int")
+    start, end = step_interval(video, step_index)
+    return [round(start + (end - start) * k / (n + 1), 3) for k in range(1, n + 1)]
 
 
 def cut_for_deviation(video: dict) -> tuple[int, int, float]:
@@ -153,6 +193,40 @@ def cpr_cases() -> list[dict]:
     return cases
 
 
+def cpr_two_point_cases(points: int = 2, files: tuple[str, ...] | None = None) -> list[dict]:
+    """CPR recordings × every step × ``points`` equally spaced cut times."""
+    payload = json.loads(CPR.annotations_path().read_text())
+    reference = {
+        "reference": str(CPR.recording_dir().parent / "reference.mp4"),
+        "checklist": str(REPO_ROOT / "data/annotations/reference/PerformCPR/reference.csv"),
+    }
+    wanted = set(files) if files else None
+    cases = []
+    for video in payload["videos"]:
+        if wanted is not None and video["file"] not in wanted:
+            continue
+        for step in sorted(video["steps"], key=lambda row: int(row["index"])):
+            index = int(step["index"])
+            for point_i, end_s in enumerate(equally_spaced_cuts(video, index, points), start=1):
+                cases.append({
+                    "task": "cpr",
+                    "file": video["file"],
+                    "execution": str(CPR.recording_dir() / video["file"]),
+                    "outcome": video["outcome"],
+                    "mistake": video.get("mistake"),
+                    "deviation_step": video.get("deviation_step"),
+                    "test_step": index,
+                    "cut_step": index,
+                    "point": point_i,
+                    "points": points,
+                    "execution_end_s": end_s,
+                    **reference,
+                })
+    if wanted is not None and not cases:
+        raise ValueError(f"No CPR two-point cases for files={sorted(wanted)}")
+    return cases
+
+
 def all_cases() -> list[dict]:
     from clean_toilet import SPEC as toilet
     from replace_battery import SPEC as battery
@@ -179,7 +253,10 @@ def all_cases() -> list[dict]:
 
 def output_path(model: str, fps: float, case: dict, root: Path) -> Path:
     stem = Path(case["file"]).stem.replace(" ", "_")
-    name = f"{case['task']}_{stem}_s{case['test_step']}.json"
+    if case.get("point") is not None:
+        name = f"{case['task']}_{stem}_s{case['test_step']}_p{case['point']}.json"
+    else:
+        name = f"{case['task']}_{stem}_s{case['test_step']}.json"
     return root / model / f"fps{fps:g}" / name
 
 
@@ -217,12 +294,38 @@ def main() -> int:
         "--few-shot", action="store_true",
         help="Add the other tasks' steps and annotated mistakes as text.",
     )
+    parser.add_argument(
+        "--cpr-two-point", action="store_true",
+        help="Only CPR: two equally spaced cuts per step on every correct/incorrect recording.",
+    )
+    parser.add_argument(
+        "--files", nargs="+",
+        help="With --cpr-two-point, restrict to these recording filenames "
+             "(e.g. cpr-correct2.mp4 cpr-incorrect1.mp4).",
+    )
+    parser.add_argument(
+        "--output-root", type=Path,
+        help="Override the prepared output root (default: vlm_zero_shot or vlm_few_shot).",
+    )
+    parser.add_argument(
+        "--workers", type=int, default=1,
+        help="Parallel offline VLM subprocesses (default: 1).",
+    )
     args = parser.parse_args()
+    if args.files and not args.cpr_two_point:
+        parser.error("--files requires --cpr-two-point")
+    if type(args.workers) is not int or args.workers < 1:
+        parser.error("--workers must be a positive integer")
     selected = MODELS if args.only is None else tuple(
         model for model in MODELS if model["name"] in args.only
     )
     root = FEW_SHOT_ROOT if args.few_shot else OUTPUT_ROOT
-    cases = all_cases()
+    if args.output_root is not None:
+        root = args.output_root if args.output_root.is_absolute() else PREPARED_DIR / args.output_root
+    if args.cpr_two_point:
+        cases = cpr_two_point_cases(files=tuple(args.files) if args.files else None)
+    else:
+        cases = all_cases()
     if args.few_shot:
         example_dir = root / "examples"
         example_dir.mkdir(parents=True, exist_ok=True)
@@ -240,8 +343,9 @@ def main() -> int:
         for fps in FPS_VALUES
         for case in cases
     ]
-    print(f"{len(cases)} cuts, {len(jobs)} calls", flush=True)
+    print(f"{len(cases)} cuts, {len(jobs)} calls, workers={args.workers}", flush=True)
     done = failed = 0
+    pending = []
     for index, (model, fps, case) in enumerate(jobs, start=1):
         output = output_path(model["name"], fps, case, root)
         label = f"[{index}/{len(jobs)}] {model['name']} fps={fps:g} {output.name}"
@@ -250,16 +354,32 @@ def main() -> int:
             print(f"{label} exists", flush=True)
             continue
         output.parent.mkdir(parents=True, exist_ok=True)
+        pending.append((label, model, fps, case, output))
+
+    def run_one(item):
+        label, model, fps, case, output = item
         completed = subprocess.run(
             command(model, fps, case, output),
             cwd=REPO_ROOT, text=True,
         )
-        if completed.returncode == 0:
+        return label, completed.returncode
+
+    if args.workers == 1:
+        results = [run_one(item) for item in pending]
+    else:
+        results = []
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            futures = {pool.submit(run_one, item): item[0] for item in pending}
+            for future in as_completed(futures):
+                results.append(future.result())
+
+    for label, code in results:
+        if code == 0:
             done += 1
             print(f"{label} ok", flush=True)
         else:
             failed += 1
-            print(f"{label} FAILED {completed.returncode}", flush=True)
+            print(f"{label} FAILED {code}", flush=True)
     print(f"finished ok={done} failed={failed}", flush=True)
     return 0 if failed == 0 else 1
 
