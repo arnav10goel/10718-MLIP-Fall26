@@ -136,9 +136,13 @@ def main() -> int:
         "",
         "## 3. Domain shift",
         "",
-        f"Fixed split from `random.Random(0)`. A confidence cutoff of "
-        f"**{domain['threshold']:.2f}** was chosen to maximize F2 on the seen slice, then "
-        "frozen"
+        "Selection tasks are the six videos where Argon, Gemini, Muse, and GLM each "
+        "catch at least one mistake: toilet-correct1, toilet-correct2, toilet-correct3, "
+        "toilet-incorrect2, toilet-incorrect3, and smoothie vid_4_wrong. "
+        "Selection-tasks held-out is the rest of toilet and smoothie. "
+        "Unseen tasks are all of CPR and battery. "
+        f"A confidence cutoff of **{domain['threshold']:.2f}** was chosen to maximize F2 "
+        "on the selection slice, then frozen"
         + (
             " (no stricter cutoff beat F2 at 0, so gating is the same as ungated)."
             if domain["threshold"] == 0
@@ -146,7 +150,7 @@ def main() -> int:
         )
         + " Six videos is too small for a stable cutoff; counts are the result.",
         "",
-        "Seen: "
+        "Selection tasks: "
         + ", ".join(
             f"{row['file']}" for row in domain["slices"]["seen"]["videos"]
         )
@@ -156,9 +160,9 @@ def main() -> int:
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for key, title in (
-        ("seen", "Seen (toilet+CPR)"),
-        ("same_task_held_out", "Same-task held-out"),
-        ("unseen_tasks", "Unseen tasks (smoothie+battery)"),
+        ("seen", "Selection tasks"),
+        ("same_task_held_out", "Selection tasks held-out"),
+        ("unseen_tasks", "Unseen tasks (CPR+battery)"),
     ):
         slice_ = domain["slices"][key]
         lines.append(metric_row(f"{title} | none", slice_["ungated"]))
@@ -177,8 +181,8 @@ def main() -> int:
             "| --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         slice_titles = (
-            ("seen", "Seen"),
-            ("same_task_held_out", "Same-task held-out"),
+            ("seen", "Selection tasks"),
+            ("same_task_held_out", "Selection tasks held-out"),
             ("unseen_tasks", "Unseen tasks"),
         )
         for model in ("glm", "muse", "gemini"):

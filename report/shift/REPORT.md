@@ -38,32 +38,32 @@ No new VLM calls. The 24 videos are 12 correct + 12 incorrect. 80-20 and 20-80 a
 
 ## 3. Domain shift
 
-Fixed split from `random.Random(0)`. A confidence cutoff of **0.00** was chosen to maximize F2 on the seen slice, then frozen (no stricter cutoff beat F2 at 0, so gating is the same as ungated). Six videos is too small for a stable cutoff; counts are the result.
+Selection tasks are the six videos where Argon, Gemini, Muse, and GLM each catch at least one mistake: toilet-correct1, toilet-correct2, toilet-correct3, toilet-incorrect2, toilet-incorrect3, and smoothie vid_4_wrong. Selection-tasks held-out is the rest of toilet and smoothie. Unseen tasks are all of CPR and battery. A confidence cutoff of **0.00** was chosen to maximize F2 on the selection slice, then frozen (no stricter cutoff beat F2 at 0, so gating is the same as ungated). Six videos is too small for a stable cutoff; counts are the result.
 
-Seen: toilet-correct2.mp4, toilet-correct3.mp4, toilet-incorrect1.mp4, toilet-incorrect2.mp4, cpr-correct3.mp4, cpr-incorrect2.mp4.
+Selection tasks: toilet-correct1.mp4, toilet-correct2.mp4, toilet-correct3.mp4, toilet-incorrect2.mp4, toilet-incorrect3.mp4, vid_4_wrong.mp4.
 
 | Slice | Gating | Recall | Precision | FPR | F1 | F2 | TP/FP/FN/TN |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Seen (toilet+CPR) | none | 0.67 | 1.00 | 0.00 | 0.80 | 0.71 | 2/0/1/3 |
-| Seen (toilet+CPR) | conf≥0.00 | 0.67 | 1.00 | 0.00 | 0.80 | 0.71 | 2/0/1/3 |
-| Same-task held-out | none | 0.33 | 0.50 | 0.33 | 0.40 | 0.36 | 1/1/2/2 |
-| Same-task held-out | conf≥0.00 | 0.33 | 0.50 | 0.33 | 0.40 | 0.36 | 1/1/2/2 |
-| Unseen tasks (smoothie+battery) | none | 0.50 | 0.60 | 0.33 | 0.55 | 0.52 | 3/2/3/4 |
-| Unseen tasks (smoothie+battery) | conf≥0.00 | 0.50 | 0.60 | 0.33 | 0.55 | 0.52 | 3/2/3/4 |
+| Selection tasks | none | 0.67 | 1.00 | 0.00 | 0.80 | 0.71 | 2/0/1/3 |
+| Selection tasks | conf≥0.00 | 0.67 | 1.00 | 0.00 | 0.80 | 0.71 | 2/0/1/3 |
+| Selection tasks held-out | none | 0.67 | 0.67 | 0.33 | 0.67 | 0.67 | 2/1/1/2 |
+| Selection tasks held-out | conf≥0.00 | 0.67 | 0.67 | 0.33 | 0.67 | 0.67 | 2/1/1/2 |
+| Unseen tasks (CPR+battery) | none | 0.33 | 0.50 | 0.33 | 0.40 | 0.36 | 2/2/4/4 |
+| Unseen tasks (CPR+battery) | conf≥0.00 | 0.33 | 0.50 | 0.33 | 0.40 | 0.36 | 2/2/4/4 |
 
 The same video split scored on earlier **full-video** zero-shot cuts at 2 fps (not Argon step-coach midpoints). GLM-5.3-Flash and Muse Spark ran on Modal; Gemini 3.5 Flash-Lite is the matching gateway run from that grid. Incorrect videos count as a catch if any predicted step in the annotated mistake set is `deviation=yes`.
 
 | Model | Slice | Recall | Precision | FPR | F1 | F2 | TP/FP/FN/TN |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GLM-5.3-Flash fps2 zero-shot | Seen | 0.00 | — | 0.00 | — | — | 0/0/3/3 |
-| GLM-5.3-Flash fps2 zero-shot | Same-task held-out | 0.00 | — | 0.00 | — | — | 0/0/3/3 |
-| GLM-5.3-Flash fps2 zero-shot | Unseen tasks | 0.17 | 0.25 | 0.50 | 0.20 | 0.18 | 1/3/5/3 |
-| Muse Spark fps2 zero-shot | Seen | 0.33 | 1.00 | 0.00 | 0.50 | 0.38 | 1/0/2/3 |
-| Muse Spark fps2 zero-shot | Same-task held-out | 0.33 | 1.00 | 0.00 | 0.50 | 0.38 | 1/0/2/3 |
-| Muse Spark fps2 zero-shot | Unseen tasks | 0.17 | 0.20 | 0.67 | 0.18 | 0.17 | 1/4/5/2 |
-| Gemini 3.5 Flash-Lite fps2 zero-shot | Seen | 0.00 | — | 0.00 | — | — | 0/0/3/3 |
-| Gemini 3.5 Flash-Lite fps2 zero-shot | Same-task held-out | 0.33 | 1.00 | 0.00 | 0.50 | 0.38 | 1/0/2/3 |
-| Gemini 3.5 Flash-Lite fps2 zero-shot | Unseen tasks | 0.33 | 0.33 | 0.67 | 0.33 | 0.33 | 2/4/4/2 |
+| GLM-5.3-Flash fps2 zero-shot | Selection tasks | 0.33 | 1.00 | 0.00 | 0.50 | 0.38 | 1/0/2/3 |
+| GLM-5.3-Flash fps2 zero-shot | Selection tasks held-out | 0.00 | 0.00 | 1.00 | 0.00 | 0.00 | 0/3/3/0 |
+| GLM-5.3-Flash fps2 zero-shot | Unseen tasks | 0.00 | — | 0.00 | — | — | 0/0/6/6 |
+| Muse Spark fps2 zero-shot | Selection tasks | 0.67 | 1.00 | 0.00 | 0.80 | 0.71 | 2/0/1/3 |
+| Muse Spark fps2 zero-shot | Selection tasks held-out | 0.00 | 0.00 | 1.00 | 0.00 | 0.00 | 0/3/3/0 |
+| Muse Spark fps2 zero-shot | Unseen tasks | 0.17 | 0.50 | 0.17 | 0.25 | 0.19 | 1/1/5/5 |
+| Gemini 3.5 Flash-Lite fps2 zero-shot | Selection tasks | 0.33 | 1.00 | 0.00 | 0.50 | 0.38 | 1/0/2/3 |
+| Gemini 3.5 Flash-Lite fps2 zero-shot | Selection tasks held-out | 0.67 | 0.40 | 1.00 | 0.50 | 0.59 | 2/3/1/0 |
+| Gemini 3.5 Flash-Lite fps2 zero-shot | Unseen tasks | 0.00 | 0.00 | 0.17 | 0.00 | 0.00 | 0/1/6/5 |
 
 ## 4. Logistic detector of synthetic degradation
 
